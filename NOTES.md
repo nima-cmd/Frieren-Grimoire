@@ -327,3 +327,57 @@ BlackWidow's fn on the Mac side.
 4. **Daemon/hidraw interleaving** — predicted above, not yet reproduced.
 5. **`charge_level` 245 ≈ 96%** — scaling is confirmed from source, but has not been
    cross-checked against the mouse's own battery indicator.
+
+---
+
+## Drawing tablets — Huion Kamvas 13
+
+[V] Added 2026-12-28. This whole section was missing: the app's inventory had no tablet in it.
+
+| | |
+|---|---|
+| USB ID | `256c:006d`, enumerates as **`Tablet Monitor`** (not "Huion", not "Kamvas") |
+| X driver | **`libinput`** — *not* `wacom`. `xsetwacom --list devices` returns nothing. |
+| Pad buttons | **8**, `BTN_0`–`BTN_7` = evdev codes **256–263**, scancodes `0x90001`–`0x90008` |
+| Rings / Strips | **0 and 0** (`libinput list-devices`) |
+
+**[V] The `Dial` and `Touch Strip` device nodes are PHANTOM.** The kernel creates
+`Tablet Monitor Dial` (event31) and `Tablet Monitor Touch Strip` (event30) for the whole
+Huion family; this model has neither, confirmed by the owner and by libinput reporting
+`Rings: 0  Strips: 0`. **Do not build a feature on a node existing.**
+
+**[V] Why the express keys never did anything:** `/etc/X11/xorg.conf.d/99-xppen.conf` assigns
+the XP-Pen (`28bd:0934`) to the `wacom` driver. **No equivalent rule exists for the Kamvas**,
+so it falls through to libinput, whose X driver does not deliver tablet-pad buttons to
+applications.
+
+**[V] But no driver change is needed.** `~/Projects/tablet-tool/src/detect.py` reads the pad
+straight from `/dev/input/event*` via evdev and injects with `xdotool`, bypassing X input
+entirely. It matches devices with `if "Pad" in device.name` — and the Kamvas pad is named
+`Tablet Monitor Pad`, so **it already works unmodified.** Verified 2026-12-28: `ctrl+z`,
+`ctrl+shift+z`, `b`, `e` all fired into Krita from the Kamvas keys.
+
+**[V] Two harmless startup errors** when run against the Kamvas: it tries
+`xinput map-to-output "Tablet Monitor Pen stylus" DP-0`. The ` stylus` suffix is the *wacom*
+driver's tool-naming; under libinput the tool is `Tablet Monitor Pen Pen (0)`. The name does
+not match, so the call fails and **does not mis-map the pen**. `DP-0` is also the XP-Pen's
+monitor, not the Kamvas's.
+
+**[?] Krita's Pop-up Palette** (brush ring + colour wheel) is a *Canvas Input* action,
+`Show Popup Widget`, bound to a mouse button — **not** a keyboard shortcut, so `xdotool key`
+cannot reach it. `detect.py` supports a `click:N` action, so a pad key pointed at `click:3`
+*should* summon it. **Untested as of 2026-12-28.**
+
+### The design brief, in the owner's words (2026-12-28)
+
+> "have an interface to pop up so we can do all our selection in the screen on the kamvas
+> without having the GUI take up most of our screen — we want it overlayed so we keep as much
+> of the screen for drawing as we can."
+
+**The constraint is screen area, not convenience.** The Kamvas is 13.3"; Krita's dockers eat
+most of it. The overlay must cost **zero permanent pixels** — summoned by a pad key,
+dismissed on selection. It is a *disappearing* surface, not a control panel.
+
+**[V] There is no dial anywhere on the tablet**, so continuous controls (brush size, opacity,
+rotation, hue) have to come from the Razer Stream Controller's 6 rotary knobs — the only
+dial surface in the house. See the deck notes above.
